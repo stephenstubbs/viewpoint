@@ -162,13 +162,21 @@ impl Browser {
 
     /// Connect to an already-running browser via WebSocket URL.
     ///
+    /// Pass the full browser-level address, including any path or query, when the
+    /// provider supplies an authenticated WSS endpoint. Keep it in a secret store or
+    /// environment variable and out of logs. For one example of these endpoints, see
+    /// the [Cloudbrowser connection guide](https://cloudbrowser.tv/docs/connections).
+    ///
     /// # Example
     ///
     /// ```no_run
     /// use viewpoint_core::Browser;
     ///
-    /// # async fn example() -> Result<(), viewpoint_core::CoreError> {
-    /// let browser = Browser::connect("ws://localhost:9222/devtools/browser/...").await?;
+    /// # async fn attach() -> Result<(), Box<dyn std::error::Error>> {
+    /// let endpoint = std::env::var("BROWSER_CDP_URL")?;
+    /// let browser = Browser::connect(&endpoint).await?;
+    /// assert!(!browser.is_owned());
+    /// println!("Browser contexts: {}", browser.contexts().await?.len());
     /// # Ok(())
     /// # }
     /// ```

@@ -52,7 +52,7 @@ impl CdpConnection {
     /// # Errors
     ///
     /// Returns an error if the WebSocket connection fails.
-    #[instrument(level = "info", skip(ws_url), fields(ws_url = %ws_url))]
+    #[instrument(level = "info", skip_all)]
     pub async fn connect(ws_url: &str) -> Result<Self, CdpError> {
         Self::connect_with_options(ws_url, &CdpConnectionOptions::default()).await
     }
@@ -62,7 +62,7 @@ impl CdpConnection {
     /// # Errors
     ///
     /// Returns an error if the WebSocket connection fails.
-    #[instrument(level = "info", skip(ws_url, options), fields(ws_url = %ws_url))]
+    #[instrument(level = "info", skip_all)]
     pub async fn connect_with_options(
         ws_url: &str,
         options: &CdpConnectionOptions,
@@ -70,12 +70,9 @@ impl CdpConnection {
         info!("Connecting to CDP WebSocket endpoint");
 
         // Build the WebSocket request with custom headers
-        let mut request =
-            ws_url
-                .into_client_request()
-                .map_err(|e: tokio_tungstenite::tungstenite::Error| {
-                    CdpError::InvalidUrl(format!("{ws_url}: {e}"))
-                })?;
+        let mut request = ws_url
+            .into_client_request()
+            .map_err(|error| CdpError::InvalidUrl(error.to_string()))?;
 
         // Add custom headers
         for (name, value) in &options.headers {

@@ -48,3 +48,46 @@ fn test_cdp_message_discrimination() {
     assert!(resp.into_response().is_some());
     assert!(event.into_event().is_some());
 }
+
+#[tokio::test]
+async fn invalid_websocket_address_keeps_credentials_out_of_diagnostics() {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
+    use super::CdpConnection;
+    use crate::CdpError;
+
+    struct LogWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for LogWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let buffer = Arc::new(Mutex::new(Vec::new()));
+    let destination = Arc::clone(&buffer);
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || LogWriter(Arc::clone(&destination)))
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let marker = "synthetic-browser-grant";
+    let url = format!("wss://invalid host/devtools/browser/{marker}?token={marker}");
+    let error = CdpConnection::connect(&url).await.unwrap_err();
+    assert!(matches!(error, CdpError::InvalidUrl(_)));
+
+    let output = buffer.lock().unwrap();
+    let log = std::str::from_utf8(&output).unwrap();
+    assert!(log.contains("Connecting to CDP WebSocket endpoint"));
+    assert_eq!(
+        (log.contains(marker), error.to_string().contains(marker)),
+        (false, false),
+        "The URL must be absent from both the log span and the returned error"
+    );
+}
